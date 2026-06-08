@@ -1,0 +1,43 @@
+# GitOps Manifest Update Pipeline
+# Called by CI pipeline after successful image publish
+# Updates deployment manifest in GitOps repository with new image tag
+
+trigger: none
+
+parameters:
+  - name: imageName
+    type: string
+  - name: imageTag
+    type: string
+  - name: targetNamespace
+    type: string
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+    persistCredentials: true
+
+  - script: |
+      git config user.email "ci-pipeline@corp.local"
+      git config user.name "CI Pipeline"
+
+      MANIFEST_PATH="gitops/apps/${{ parameters.targetNamespace }}/deployment.yaml"
+
+      if [ ! -f "$MANIFEST_PATH" ]; then
+        echo "Manifest not found: $MANIFEST_PATH"
+        exit 1
+      fi
+
+      sed -i "s|image: .*/$(echo ${{ parameters.imageName }} | sed 's/[[\..*^$()+?{}|]/\\&/g'):.*|image: $(ACR_LOGIN_SERVER)/${{ parameters.imageName }}:${{ parameters.imageTag }}|g" "$MANIFEST_PATH"
+
+      git add "$MANIFEST_PATH"
+      git commit -m "ci: update ${{ parameters.imageName }} to ${{ parameters.imageTag }} in ${{ parameters.targetNamespace }}"
+      git push origin HEAD:main
+
+      echo "GitOps manifest updated: $MANIFEST_PATH"
+      echo "Image: $(ACR_LOGIN_SERVER)/${{ parameters.imageName }}:${{ parameters.imageTag }}"
+    displayName: Update GitOps manifest
+    env:
+      ACR_LOGIN_SERVER: $(ACR_LOGIN_SERVER)

@@ -1,0 +1,8 @@
+# Copy to prod.tfvars -- DO NOT commit to version control
+
+resource_group_name    = "rg-aks-factory-prod"
+location               = "westeurope"
+cluster_name           = "aks-factory-prod"
+registry_name          = "<globally-unique-acr-name>"
+aks_subnet_id          = "<aks-subnet-resource-id>"
+admin_group_object_ids = ["<platform-team-group-object-id>"]

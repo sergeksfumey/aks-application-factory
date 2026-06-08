@@ -1,0 +1,90 @@
+# CI Pipeline -- Build, Test, Scan, Publish
+# Triggered on: push to main or feature branches
+# Output: versioned container image published to ACR
+
+trigger:
+  branches:
+    include:
+      - main
+      - feature/*
+  paths:
+    exclude:
+      - gitops/**
+      - manifests/**
+      - docs/**
+
+variables:
+  - group: aks-factory-vars
+  - name: IMAGE_NAME
+    value: team-a-app
+  - name: ACR_NAME
+    value: $(ACR_LOGIN_SERVER)
+
+stages:
+
+  - stage: Build
+    displayName: Build and Test
+    jobs:
+      - job: BuildTest
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - script: |
+              echo "Running unit tests"
+              # Add test commands here
+            displayName: Unit Tests
+
+          - task: Docker@2
+            displayName: Build container image
+            inputs:
+              containerRegistry: $(ACR_SERVICE_CONNECTION)
+              repository: $(IMAGE_NAME)
+              command: build
+              Dockerfile: Dockerfile
+              tags: |
+                $(Build.SourceVersion)
+                latest
+
+  - stage: Scan
+    displayName: Security Scan
+    dependsOn: Build
+    jobs:
+      - job: SecurityScan
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - script: |
+              curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+              trivy image --exit-code 1 --severity HIGH,CRITICAL $(ACR_LOGIN_SERVER)/$(IMAGE_NAME):$(Build.SourceVersion)
+            displayName: Trivy container vulnerability scan
+
+  - stage: Publish
+    displayName: Publish to ACR
+    dependsOn: Scan
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Publish
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: Docker@2
+            displayName: Push to ACR
+            inputs:
+              containerRegistry: $(ACR_SERVICE_CONNECTION)
+              repository: $(IMAGE_NAME)
+              command: push
+              tags: |
+                $(Build.SourceVersion)
+                latest
+
+          - script: |
+              # Update GitOps repository with new image tag
+              git clone https://$(GITHUB_PAT)@github.com/sergeksfumey/aks-application-factory.git gitops-repo
+              cd gitops-repo
+              sed -i "s|image: .*/$(IMAGE_NAME):.*|image: $(ACR_LOGIN_SERVER)/$(IMAGE_NAME):$(Build.SourceVersion)|g" gitops/apps/team-a/deployment.yaml
+              git config user.email "ci@pipeline.com"
+              git config user.name "CI Pipeline"
+              git add gitops/apps/team-a/deployment.yaml
+              git commit -m "ci: update $(IMAGE_NAME) to $(Build.SourceVersion)"
+              git push
+            displayName: Update GitOps manifest

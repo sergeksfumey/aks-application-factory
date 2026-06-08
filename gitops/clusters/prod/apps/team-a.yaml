@@ -1,0 +1,18 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: team-a
+  namespace: flux-system
+spec:
+  interval: 5m0s
+  path: ./gitops/apps/team-a
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  targetNamespace: team-a
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: team-a-app
+      namespace: team-a
