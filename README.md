@@ -223,7 +223,7 @@ Kubecost FinOps governance:
 ---
 
 ## Repository Structure
-
+```
 aks-application-factory/
 ├── terraform/
 │   ├── modules/
@@ -254,7 +254,7 @@ aks-application-factory/
 └── scripts/
     ├── bootstrap-flux.sh
     └── onboard-team-namespace.sh
-
+```
 ---
 
 ## Future Evolution
